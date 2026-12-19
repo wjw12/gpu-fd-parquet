@@ -68,3 +68,7 @@ The second invocation needs PyTorch. The CT-INT test skips until the optional [r
 ## Attribution
 
 Use [CITATION.cff](CITATION.cff) for the software. Cite [Lihm, Kiese, Lee and Kugler, PNAS 123, e2525308123 (2026)](https://doi.org/10.1073/pnas.2525308123) for the finite-difference method. The [authors' reference implementation and impurity input](https://github.com/jaemolihm/fdDGAsolver.jl) are separate resources. The benchmark includes numerical points extracted from their Fig. 4, with provenance and regeneration instructions in [the reference notes](docs/reference.md).
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
