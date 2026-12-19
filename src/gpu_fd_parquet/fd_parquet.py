@@ -13,7 +13,7 @@ and its exact implicit per-(q, omega) linear form:
 
 Supports:
 - 0D (AIM / Hubbard atom / molecule) exact frequency-box fd-pDGA
-- 2D square-lattice multi-form-factor Truncated Unity (TU) fd-pDGA (N_ff in {1, 5, 9})
+- 2D square-lattice multi-form-factor Truncated Unity (TU) fd-pDGA (N_ff in {1, 5, 9, 13})
 - Exact w >= 0 bosonic conjugation + D4 IBZ symmetry reduction (~10.6x fewer stored transfer points at 16x16, niw=12)
 - Two-level n_ff=1 coarse-grid right-preconditioner (FGMRES) + GCRO-DR Krylov recycling
 - Exact ladder-DGA limit (ladder_only=True sets I_tilde_r = 0)
@@ -459,7 +459,7 @@ def compute_sde_0d(
 def build_square_form_factors(
     nk: int, n_ff: int = 5
 ) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray]:
-    """Orthonormal 2D square-lattice form factors for N_ff in {1, 5, 9}.
+    """Orthonormal 2D square-lattice form factors for N_ff in {1, 5, 9, 13}.
 
     Returns:
       bonds: list of (dx, dy) integer lattice vectors of length n_ff
@@ -503,8 +503,17 @@ def build_square_form_factors(
         U[6, 5:9] = [-0.5, 0.5, 0.5, -0.5]
         U[7, 5:9] = [-0.5j, -0.5j, 0.5j, 0.5j]
         U[8, 5:9] = [-0.5j, 0.5j, -0.5j, 0.5j]
+    elif n_ff == 13:
+        bonds, U9, _ = build_square_form_factors(nk, 9)
+        bonds = bonds + [(2, 0), (-2, 0), (0, 2), (0, -2)]
+        U = np.zeros((13, 13), dtype=np.complex128)
+        U[:9, :9] = U9
+        U[9, 9:13] = [0.5, 0.5, 0.5, 0.5]
+        U[10, 9:13] = [0.5, 0.5, -0.5, -0.5]
+        U[11, 9:11] = [-1j / np.sqrt(2), 1j / np.sqrt(2)]
+        U[12, 11:13] = [-1j / np.sqrt(2), 1j / np.sqrt(2)]
     else:
-        raise ValueError(f"n_ff must be 1, 5, or 9; got {n_ff}.")
+        raise ValueError(f"n_ff must be 1, 5, 9, or 13; got {n_ff}.")
 
     k_1d = 2.0 * np.pi * np.arange(nk) / nk
     kx, ky = np.meshgrid(k_1d, k_1d, indexing="ij")
@@ -1959,6 +1968,7 @@ class FDParquet2DTU:
             5: ["s", "s*", "d_x2-y2", "px", "py"],
             9: ["s", "s*", "d_x2-y2", "px", "py", "s_nnn", "d_xy", "px_nnn", "py_nnn"],
         }
+        ff_names_map[13] = ff_names_map[9] + ["s_3nn", "d_x2-y2_3nn", "px_3nn", "py_3nn"]
         names = ff_names_map.get(n_ff, [f"ff_{i}" for i in range(n_ff)])
 
         chi0_pp: dict[str, float] = {}
@@ -1988,20 +1998,28 @@ class FDParquet2DTU:
 
         def sector_eigs(indices):
             P = np.kron(even, np.eye(n_ff)[indices])
-            values = np.linalg.eigvals(P @ K_S @ P.T)
-            lead = values[np.argmax(values.real)]
+            values, vectors = np.linalg.eig(P @ K_S @ P.T)
+            i = np.argmax(values.real)
             dominant = values[np.argmax(np.abs(values))]
-            return float(lead.real), float(dominant.real), float(lead.imag)
+            return float(values[i].real), float(dominant.real), float(values[i].imag), vectors[:, i]
 
-        lam_s, lam_s_dom, _ = sector_eigs([l for l in (0, 1, 5) if l < n_ff])
-        lam_d, _, lam_d_im = sector_eigs([2]) if n_ff >= 5 else (None, None, None)
+        lam_s, lam_s_dom, _, _ = sector_eigs([l for l in (0, 1, 5, 9) if l < n_ff])
+        d_ff = [l for l in (2, 10) if l < n_ff]
+        lam_d, _, lam_d_im, gap = sector_eigs(d_ff) if d_ff else (None, None, None, None)
+        # The right eigenvector is the gap function. Its first two entries
+        # are the cos k and cos 2k d-wave components at +-i pi T.
+        gap_ratio = complex(gap[1] / gap[0]) if len(d_ff) == 2 else None
         from_F_err = None
         if lam_d is not None:
             # At convergence F_d Pi_d = (1-K_d)^(-1) K_d. Recover the
             # leading lambda from the full vertex independently of I_tilde.
-            d = slice(2, None, n_ff)
-            F_Pi_d = F_S_0[d, d] * Pi_pp_0[:, 2, 2][None, :]
-            mu = np.linalg.eigvals(even @ F_Pi_d @ even.T)
+            d = (np.arange(n_v)[:, None] * n_ff + np.array(d_ff)).ravel()
+            Pi_d = np.zeros((d.size, d.size), dtype=np.complex128)
+            for v in range(n_v):
+                blk = slice(v * len(d_ff), (v + 1) * len(d_ff))
+                Pi_d[blk, blk] = Pi_pp_0[v][np.ix_(d_ff, d_ff)]
+            E = np.kron(even, np.eye(len(d_ff)))
+            mu = np.linalg.eigvals(E @ F_S_0[np.ix_(d, d)] @ Pi_d @ E.T)
             mu = mu[mu != -1.0]
             if mu.size:
                 from_F_err = float(
@@ -2017,6 +2035,7 @@ class FDParquet2DTU:
             "lambda_d_x2_y2": lam_d,
             "lambda_d_imag": lam_d_im,
             "lambda_d_from_F_err": from_F_err,
+            "gap_cos2k_over_cosk": None if gap_ratio is None else [gap_ratio.real, gap_ratio.imag],
             "top_eigs_real": [float(x) for x in np.sort(eigvals.real)[::-1][:6]],
         }
 

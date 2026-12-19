@@ -16,13 +16,15 @@ from gpu_fd_parquet.coupled import CoupledTU
 from gpu_fd_parquet.sc_dyson import compute_filling_from_sigma
 
 
-@pytest.mark.parametrize("nf", [1, 5, 9])
+@pytest.mark.parametrize("nf", [1, 5, 9, 13])
 def test_full_zone(nf):
     bk = get_backend(os.environ.get("FD_DEVICE", "numpy"))
     b = FreqBox(2.0, 2, 2)
     imp = Impurity(2.0, 0.85, b.beta, ligands=[(0.0, 0.5)])
     ref = complete_reference(imp, b, bk)
-    k = np.cos(2 * np.pi * np.arange(4) / 4)
+    # The (±2, 0) bonds of N_ff=13 alias on a 4x4 grid.
+    nk = 8 if nf == 13 else 4
+    k = np.cos(2 * np.pi * np.arange(nk) / nk)
     ek = -0.5 * (k[:, None] + k) + 0.2 * np.outer(k, k)
     inputs = (ek, imp.siw, imp.mu, b, ref, nf, bk)
     full = FDParquet2DTU(*inputs, use_symmetry=False)

@@ -27,7 +27,7 @@ $$
  \widetilde\Phi=F-f-\widetilde I .
 $$
 
-This is Eq. (5) of [Lihm et al.](https://arxiv.org/pdf/2505.20116v2) solved implicitly. It avoids the local irreducible vertex inversion. Singular lattice ladders and ill-conditioned nonlinear equations remain possible. The supplied one-, five- and nine-function sets span the onsite, nearest-neighbor and diagonal bonds in successive shells. The truncated-unity projection itself is an approximation.
+This is Eq. (5) of [Lihm et al.](https://arxiv.org/pdf/2505.20116v2) solved implicitly. It avoids the local irreducible vertex inversion. Singular lattice ladders and ill-conditioned nonlinear equations remain possible. The supplied one-, five-, nine- and thirteen-function sets span the onsite, nearest-neighbor, diagonal and third-neighbor bonds in successive shells. Thirteen form factors need at least an 8×8 lattice, since the bonds $(\pm2,0)$ alias on 4×4. The truncated-unity projection itself is an approximation.
 
 ### Why the Krylov vectors are small
 

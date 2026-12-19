@@ -60,6 +60,9 @@ def separable_pair(bk, n_ff):
             rtol=0,
             atol=1e-12,
         )
+        if n_ff == 13 and np.real(g) > 0:
+            # The kernel acts only on cos kx - cos ky, so the gap has no cos 2k part.
+            assert np.abs(pair["gap_cos2k_over_cosk"]).max() < 1e-12
     print(f"PASS separable pair, n_ff={n_ff}")
 
 
@@ -85,6 +88,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", default="numpy")
     backend = get_backend(parser.parse_args().device)
-    for n_ff in (5, 9):
+    for n_ff in (5, 9, 13):
         separable_pair(backend, n_ff)
     interacting_pair(backend)

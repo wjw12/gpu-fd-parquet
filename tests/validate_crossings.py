@@ -130,7 +130,7 @@ if __name__ == "__main__":
     print("Local ED", " ".join(f"{k}={v:.2e}" for k, v in local.items()))
     passed = all(v < 1e-12 for v in local.values())
     for n in (4, 6):
-        for nf in (1, 5, 9):
+        for nf in (1, 5, 9) if n == 4 else (1, 5, 9, 13):
             reduced = solver(n, nf, backend, use_symmetry=True)
             metrics = {**direct_crossings(reduced), **symmetry_errors(reduced)}
             print(

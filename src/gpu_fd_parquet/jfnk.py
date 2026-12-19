@@ -13,6 +13,7 @@ Implements (zero SciPy dependency; runs identically on PyTorch CUDA and NumPy CP
 from __future__ import annotations
 
 from collections.abc import Callable
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -591,6 +592,7 @@ def _cuda_real_gmres(matvec, b, tol, max_iter, restarts):
     import torch
 
     n_mv = 0
+    start = time.perf_counter()
     norm_b = torch.linalg.vector_norm(b).item()
     V = torch.empty((max_iter + 1, 2 * b.numel()), dtype=torch.float64, device=b.device)
     x = torch.zeros_like(b)
@@ -619,7 +621,14 @@ def _cuda_real_gmres(matvec, b, tol, max_iter, restarts):
             H[: j + 2, j] = torch.cat([h + correction, norm[None]]).cpu().numpy()
             block = H[: j + 2, : j + 1]
             y = np.linalg.lstsq(block, rhs[: j + 2], rcond=None)[0]
-            done = np.linalg.norm(block @ y - rhs[: j + 2]) <= tol * norm_b
+            attained = np.linalg.norm(block @ y - rhs[: j + 2]) / norm_b
+            done = attained <= tol
+            if n_mv % 20 == 0:
+                print(
+                    f"    [GMRES] products={n_mv} relative_residual={attained:.2e} "
+                    f"target={tol:.1e} elapsed={time.perf_counter() - start:.0f}s",
+                    flush=True,
+                )
             if done or H[j + 1, j] <= 1e-14:
                 break
             V[j + 1].copy_(w / norm)

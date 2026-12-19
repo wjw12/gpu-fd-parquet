@@ -329,7 +329,15 @@ class CompactTU:
                 v = p[:, :, 0].reshape(-1)
                 chi = -(p[:, 0, 0].sum() + v @ fm @ v)
                 point = "nearest pi,pi" if s.nk % 2 else "pi,pi"
-                log(f"  [accepted lam={lam:g}] chi_M({point})={float(chi.real):.5f}")
+                peak = (
+                    f" peak={bk.xp.cuda.max_memory_allocated() / 2**30:.1f}GiB"
+                    if bk.is_cuda
+                    else ""
+                )
+                log(
+                    f"  [accepted lam={lam:g}] chi_M({point})={float(chi.real):.5f} "
+                    f"wall={time.perf_counter() - start:.0f}s{peak}"
+                )
             self.steps.append(
                 dict(
                     lam=lam,

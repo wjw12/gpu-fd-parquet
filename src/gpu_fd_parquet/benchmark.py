@@ -57,7 +57,7 @@ LIHM2026_TABLE_S2 = {
 
 
 def _log(msg: str) -> None:
-    print(msg, flush=True)
+    print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
 
 
 def setup(a, box, ek, bk):
@@ -117,6 +117,7 @@ def measure(sol, verts, raw, a, imp):
             lambda_d=p["lambda_d_x2_y2"],
             lambda_d_imag=p["lambda_d_imag"],
             lambda_d_from_F_err=p["lambda_d_from_F_err"],
+            gap_cos2k_over_cosk=p["gap_cos2k_over_cosk"],
         )
         if not (
             abs(result["lambda_d_imag"]) < 1e-4
@@ -168,6 +169,7 @@ def run_point(a, box, ek, bk, dmft, ref, nf, warm=None):
         _log(f"[continuation] {param} from {last:g} to {value:g}")
     iterations = []
     for outer in range(1, a.outer + 1):
+        _log(f"[N_ff={nf}] building bubbles, crossings and the compact basis")
         sol = FDParquet2DTU(
             ek,
             imp.siw,
@@ -481,8 +483,8 @@ def run(a, warm=None):
         if getattr(a, "nff_list", None)
         else ([1] if a.skip_nff5 else [5] if a.only_nff5 else [1, 5])
     )
-    if any(nf not in (1, 5, 9) for nf in nff_stages):
-        raise ValueError(f"Form-factor counts must be in {{1, 5, 9}}, got {nff_stages}")
+    if any(nf not in (1, 5, 9, 13) for nf in nff_stages):
+        raise ValueError(f"Form-factor counts must be in {{1, 5, 9, 13}}, got {nff_stages}")
     report = dict(
         model={k: v for k, v in vars(a).items() if k != "output"},
         dmft={k: v for k, v in dmft.items() if k != "imp"},

@@ -86,6 +86,40 @@ On the 16×16 coupled 8/16 endpoint ($U=4.5$, $\beta=5$, $n=0.96$, shared 2-bath
 
 All three runs converge in 17–20 JFNK iterations, preserve $C_4$ symmetry to $\sim 10^{-16}$, and remain causal across the Brillouin zone in both raw and Eq. (8) self-energy conventions. Going from $N_{\mathrm{ff}}=5$ to $N_{\mathrm{ff}}=9$ leaves the $d$-wave susceptibility $\chi_d$ nearly unchanged (+0.67%), reduces $\chi_M(\pi,\pi)$ by 10.95% and $\lambda_d$ by 25.81%, and narrows the antinodal–nodal self-energy gap while keeping $D_{\mathrm{GM}}$ closer to $D_\chi$ (0.11231 vs. 0.14291 at $N_{\mathrm{ff}}=9$).
 
+The same comparison across interaction, temperature, lattice size and doping (8/16 box unless noted; 16×16 runs on one H100, 24×24 on one B200, 8×8 with NumPy on a laptop CPU):
+
+| Lattice | $T$ | $U$ | $n$ | $\lambda_d$ (5 → 9) | $\chi_M(\pi,\pi)$ (5 → 9) | Raw N − AN at $i\pi T$ (5 → 9) | File |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 16×16 | 0.2 | 3.0 | 0.96 | 0.1201 → 0.1159 | 1.360 → 1.375 | 0.043 → 0.033 | [ed-joint-b5-n0.96-u3-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u3-k16-f5-9-8-16.json) |
+| 16×16 | 0.2 | 3.5 | 0.96 | 0.1690 → 0.1572 | 1.769 → 1.779 | 0.067 → 0.045 | [ed-joint-b5-n0.96-u3.5-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u3.5-k16-f5-9-8-16.json) |
+| 16×16 | 0.2 | 4.0 | 0.96 | 0.2361 → 0.2054 | 2.489 → 2.448 | 0.097 → 0.055 | [ed-joint-b5-n0.96-u4-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u4-k16-f5-9-8-16.json) |
+| 24×24 | 0.2 | 4.5 | 0.96 | 0.3418 → 0.2538 | 4.270 → 3.801 | 0.137 → 0.048 | [ed-joint-b5-n0.96-u4.5-k24-f5-9-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u4.5-k24-f5-9-8-16.json) |
+| 8×8, 4/8 box | 0.2 | 4.5 | 0.96 | 0.4266 → 0.2787 | 5.211 → 3.942 | 0.120 → 0.020 | [ed-joint-b5-n0.96-u4.5-k8-f1-5-9-4-8-tp-0.3.json](benchmarks/results/ed-joint-b5-n0.96-u4.5-k8-f1-5-9-4-8-tp-0.3.json) |
+| 8×8, 4/8 box, t′=0 | 0.2 | 4.5 | 0.96 | 0.4297 → 0.2928 | 6.826 → 5.525 | 0.085 → -0.011 | [ed-joint-b5-n0.96-u4.5-k8-f1-5-9-4-8-tp0.json](benchmarks/results/ed-joint-b5-n0.96-u4.5-k8-f1-5-9-4-8-tp0.json) |
+| 16×16 | 0.1 | 4.0 | 0.96 | 0.3823 → 0.3679 | 4.637 → 4.719 | 0.102 → 0.075 | [ed-joint-b10-n0.96-u4-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b10-n0.96-u4-k16-f5-9-8-16.json) |
+| 16×16 | 0.1 | 4.5 | 0.96 | 0.5151 → 0.4520 | 13.268 → 9.449 | 0.147 → 0.099 | [ed-joint-b10-n0.96-u4.5-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b10-n0.96-u4.5-k16-f5-9-8-16.json) |
+| 16×16 | 0.1 | 5.6 | 0.84 | 0.0628 → 0.0711 | 1.037 → 1.246 | 0.059 → -0.001 | [ed-joint-b10-n0.84-u5.6-k16-f5-9-8-16.json](benchmarks/results/ed-joint-b10-n0.84-u5.6-k16-f5-9-8-16.json) |
+
+The 24×24 lattice reproduces the 16×16 values at $U=4.5$, $\beta=5$ to 0.1%. At $n=0.96$ the reduction of $\lambda_d$ grows with $U$, and every point keeps a smaller antinode–node self-energy difference at $N_{\mathrm{ff}}=9$.
+
+$N_{\mathrm{ff}}=13$ adds the third-neighbor bonds $(\pm2,0)$, $(0,\pm2)$ and with them a second $d$-wave form factor, $\cos 2k_x-\cos 2k_y$. Its compact rank is 208 on every lattice from 12×12 to 64×64. Each 16×16 point below took 1.9–7.7 min on one B200, including impurity preparation, with a peak of 76.3 GiB. The gap column is the $\cos 2k$ to $\cos k$ coefficient ratio of the leading $d$-wave gap function at $\pm i\pi T$.
+
+| $T$ | $U$ | $n$ | $\lambda_d$ (9 → 13) | $\chi_M(\pi,\pi)$ (9 → 13) | Raw N − AN (9 → 13) | Gap ratio | File |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 0.2 | 3.0 | 0.96 | 0.1159 → 0.1171 | 1.375 → 1.372 | 0.033 → 0.033 | −0.021 | [ed-joint-b5-n0.96-u3-k16-f13-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u3-k16-f13-8-16.json) |
+| 0.2 | 3.5 | 0.96 | 0.1572 → 0.1593 | 1.779 → 1.772 | 0.045 → 0.046 | −0.028 | [ed-joint-b5-n0.96-u3.5-k16-f13-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u3.5-k16-f13-8-16.json) |
+| 0.2 | 4.0 | 0.96 | 0.2054 → 0.2087 | 2.448 → 2.433 | 0.055 → 0.055 | −0.037 | [ed-joint-b5-n0.96-u4-k16-f13-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u4-k16-f13-8-16.json) |
+| 0.2 | 4.5 | 0.96 | 0.2539 → 0.2593 | 3.808 → 3.792 | 0.048 → 0.048 | −0.054 | [ed-joint-b5-n0.96-u4.5-k16-f13-8-16.json](benchmarks/results/ed-joint-b5-n0.96-u4.5-k16-f13-8-16.json) |
+| 0.1 | 4.0 | 0.96 | 0.3679 → 0.3667 | 4.719 → 4.421 | 0.075 → 0.072 | −0.041 | [ed-joint-b10-n0.96-u4-k16-f13-8-16.json](benchmarks/results/ed-joint-b10-n0.96-u4-k16-f13-8-16.json) |
+| 0.1 | 4.5 | 0.96 | 0.4520 → 0.4424 | 9.449 → 7.661 | 0.099 → 0.083 | −0.058 | [ed-joint-b10-n0.96-u4.5-k16-f13-8-16.json](benchmarks/results/ed-joint-b10-n0.96-u4.5-k16-f13-8-16.json) |
+| 0.1 | 5.6 | 0.84 | 0.0711 → 0.4428 | 1.246 → 0.928 | −0.001 → 0.102 | +0.547 | [ed-joint-b10-n0.84-u5.6-k16-f13-8-16.json](benchmarks/results/ed-joint-b10-n0.84-u5.6-k16-f13-8-16.json) |
+
+At $n=0.96$, $\lambda_d$ changes by at most 2.1% and the gap stays close to $\cos k_x-\cos k_y$. At $T=0.1$ and $U=4.5$, $\chi_M(\pi,\pi)$ is not converged. At $U=5.6$, $n=0.84$ the expansion is not converged. There $\lambda_d$ grows sixfold, the magnetic peak moves from $(\pi,3\pi/4)$ to $(7\pi/8,3\pi/4)$ and grows from 1.423 to 1.764, and the antinode–node difference returns. Sum rules and double occupancies are unchanged.
+
+With a one-level ED bath at $U=4.5$, $\beta=5$, $n=0.96$, $\lambda_d$ is 0.3274, 0.2652 and 0.2680 for $N_{\mathrm{ff}}=5$, 9 and 13 ([ed-joint-b5-n0.96-u4.5-k16-f5-9-13-8-16-bath1.json](benchmarks/results/ed-joint-b5-n0.96-u4.5-k16-f5-9-13-8-16-bath1.json)). The reduction from 5 to 9 is 19%, compared with 26% for the two-level bath.
+
+Rerun the GPU points with `modal run benchmarks/modal_runs.py`. Use `--only k16-f13` for a subset. Each log line starts with the point name and has a timestamp, and GMRES reports progress every 20 products.
+
 ### Matched-grid GPU vs. CPU speedup
 
 On an 8×8 coupled 4/8 benchmark at $N_{\mathrm{ff}}=5$ ($U=4.5$, $\beta=5$, $n=0.96$, identical solver settings and 13 JFNK iterations), the same FP64 codebase runs across CUDA (1× H100 80GB), PyTorch CPU (8 vCPU), and NumPy (8 vCPU):
@@ -106,7 +140,7 @@ At β=5 and U=5.6 the requested n=0.96 five-form-factor endpoint remains unresol
 
 The CPU tests exercise the noninteracting Lindhard limit, exact atom and small Anderson impurities, continuation through a singular local density response, and direct comparisons with full momentum sums. The strong-coupling 4×4 regression uses converged U=2.8 and 2.9 states to initialize the U=3.0 full-state Newton solve. The endpoint residual threshold remains $10^{-9}$. The cold start stalled. Two independent tests check the sign of the triplet bubble, one with an analytic unsplit spin ladder and one using the published Monte Carlo input. The latter also checks the asymptotic legs against finite-box contractions and the split momentum meshes against direct FFT results.
 
-With the optional input present, run all 18 tests on each CPU backend as described in the [README](README.md). Set `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1` to avoid overhead from tiny matrix solves. Without the downloaded input, 17 tests run and one skips. GPU measurements below come from the benchmark drivers. The full test suite was exercised on the CPU backends.
+With the optional input present, run all 19 tests on each CPU backend as described in the [README](README.md). Set `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1` to avoid overhead from tiny matrix solves. Without the downloaded input, 18 tests run and one skips. GPU measurements below come from the benchmark drivers. The full test suite was exercised on the CPU backends.
 
 ## Timing and replay
 
