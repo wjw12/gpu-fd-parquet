@@ -1,0 +1,228 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{\texttt{gpu-fd-parquet}: Exact Crossing-Image Compression and Analytic-Tangent Newton--Krylov for GPU Finite-Difference Parquet D$\Gamma$A}}
+
+\author{
+  Jiewen Wang\thanks{Contact: \href{mailto:jiewen.research@gmail.com}{jiewen.research@gmail.com}} \\
+  \textit{Independent Researcher}
+}
+
+\date{December 19, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Finite-difference parquet dynamical vertex approximation (fd-pD$\Gamma$A) circumvents the two-particle irreducible (2PI) vertex divergences that obstruct conventional diagrammatic extensions of dynamical mean-field theory (DMFT), but its momentum- and frequency-dependent Bethe--Salpeter equations remain memory- and runtime-intensive beyond the local $s$-wave truncation. We present \texttt{gpu-fd-parquet}, an open-source, strict double-precision (\texttt{complex128}) Python/PyTorch/NumPy solver for normal-state multi-form-factor truncated-unity (TU) fd-pD$\Gamma$A on the two-dimensional square-lattice Hubbard model with zero SciPy dependency. Rather than storing Krylov vectors in the full reducible vertex $\widetilde{\Phi}$, we reformulate the coupled vertex, Schwinger--Dyson, and number equations in the exact $D_4$-symmetrized spatial image of the TU channel crossings, $\widetilde{I} = Q y$, coupled with exact analytic Bethe--Salpeter tangents and batched real-linear FP64 CUDA GMRES. On a $16\times 16$ lattice, this exact algebraic reduction compresses each Krylov vector by $45.0\times$ ($N_{\mathrm{ff}}=1$), $62.5\times$ ($N_{\mathrm{ff}}=5$), and $49.3\times$ ($N_{\mathrm{ff}}=9$) with zero truncation beyond the chosen TU basis, fitting coupled $16\times 16$ solves through $N_{\mathrm{ff}}=9$ in $36.4\;\mathrm{GiB}$ on a single NVIDIA H100 GPU in $54.4\;\mathrm{s}$. We report systematic benchmarks: (i) form-factor convergence from $N_{\mathrm{ff}}=1\to 5\to 9$ at $U/t=4.5$, $t'/t=-0.3$, $\beta t=5$, $n=0.96$, revealing that adding the next-nearest-neighbor shell ($N_{\mathrm{ff}}=5\to 9$) suppresses the leading $d$-wave Eliashberg eigenvalue $\lambda_d$ by $25.8\%$ ($0.3422\to 0.2539$), reduces $\chi_M(\pi,\pi)$ by $11.0\%$, and cuts antinodal--nodal self-energy anisotropy while improving the Pauli sum rule monotonically; (ii) matched-grid GPU speedups of $7.2\times$ over PyTorch CPU and $24.3\times$ over NumPy with eight-digit agreement; (iii) coupled $N_{\mathrm{ff}}=5$ temperature and density scans down to $T/t=0.1$; and (iv) a transparent audit of the published $U/t=5.6$ benchmark of Lihm \textit{et al.}~(PNAS 2026), including an exact spectral-moment causality bound violated in the digitized reference map and an open strong-coupling convergence boundary near $U/t\approx 5$.
+\end{abstract}
+
+\section{Introduction}
+
+Diagrammatic extensions of dynamical mean-field theory (DMFT)~\cite{Rohringer2018}, particularly the parquet dynamical vertex approximation (pD$\Gamma$A), treat nonlocal spin, charge, and pairing fluctuations on equal footing in the two-dimensional (2D) Hubbard model~\cite{Schaefer2021}. Historically, strong-coupling pD$\Gamma$A has been blocked by two distinct obstacles: (1) divergences of the local two-particle irreducible (2PI) vertex $\Lambda$ and channel-irreducible vertices $\Gamma_r$ well inside the correlated metallic and pseudogap regimes, and (2) local fixed-point instabilities that cause standard Picard or Anderson iterations to diverge or exhibit misleading convergence~\cite{Essl2026PRL,Essl2026Parquet}.
+
+Recently, Lihm, Kiese, Lee, and Kugler~\cite{Lihm2026} resolved the first obstacle via the finite-difference parquet D$\Gamma$A (fd-pD$\Gamma$A) formulation, which eliminates all 2PI vertex inversions in favor of implicit Bethe--Salpeter equations (BSEs) formulated directly around the full local impurity vertex $f_r$. Their Julia CPU implementation (\texttt{fdDGAsolver.jl}, built on \texttt{MatsubaraFunctions.jl}~\cite{Kiese2024Matsubara}) demonstrated that enhanced electron--paramagnon scattering opens a pseudogap at $U/t=5.6$, $t'/t=-0.3$, $T/t=0.2$, $n=0.96$. However, computational cost restricted their doped-lattice calculations to the $s$-wave form-factor truncation ($N_{\mathrm{ff}}=1$, denoted \texttt{s-K23}), leaving higher form factors ($N_{\mathrm{ff}}=5, 9$), the momentum dependence of the Hedin vertex, $d$-wave pairing eigenvalues, and GPU acceleration open. Concurrently, E{\ss}l \textit{et al.}~\cite{Essl2026Parquet} showed that misleading convergence in parquet algorithms is governed by Jacobian eigenvalues crossing the unit circle rather than Luttinger--Ward functional branching, while noting that full Newton--Krylov and continuation studies on the 2D lattice Hubbard model remain largely unexplored.
+
+In this work, we introduce \texttt{gpu-fd-parquet} (v0.1.0, MITNC-1.0), a standalone, strict double-precision (\texttt{complex128}) GPU/CPU solver for multi-form-factor truncated-unity (TU)~\cite{Eckhardt2020} fd-pD$\Gamma$A. Its core algorithmic contributions are:
+\begin{enumerate}
+  \item \textbf{Exact Spatial Crossing-Image Compression (\texttt{CompactTU}):} By formulating the nonlinear fixed-point problem in the crossed vertex $\widetilde{I} = Qy$ restricted to the $D_4$-symmetrized real-space bond synthesis image of the TU crossings, Krylov vector memory drops by $45.0\times$ ($N_{\mathrm{ff}}=1$), $62.5\times$ ($N_{\mathrm{ff}}=5$), and $49.3\times$ ($N_{\mathrm{ff}}=9$) on a $16\times 16$ mesh without introducing any approximation beyond the TU form-factor basis.
+  \item \textbf{Analytic-Tangent Coupled Newton--Krylov (\texttt{CoupledTU}):} The vertex, raw Schwinger--Dyson equation (SDE), and chemical-potential number equation are solved simultaneously using exact analytic BSE and bubble differentials and a batched real-linear FP64 CUDA GMRES kernel, with optional pseudo-arclength continuation (\texttt{arc.py}) and independent full-zone FFT certification at every accepted endpoint.
+  \item \textbf{Transparent Physical & Numerical Verification:} Every benchmark separates algebraic convergence from physical diagnostics (Matsubara causality, static susceptibility positivity, full-vertex pairing consistency, and Table S2 sum rules), documenting both converged multi-form-factor physics and unresolved strong-coupling limits.
+\end{enumerate}
+
+\section{Formalism and Exact Crossing-Image Compression}
+
+\subsection{Finite-Difference Parquet Equations in TU Basis}
+
+We consider the paramagnetic single-band 2D Hubbard model on a periodic $N_k\times N_k$ square lattice with dispersion $\epsilon_{\mathbf{k}} = -2t(\cos k_x + \cos k_y) - 4t'\cos k_x \cos k_y$ ($t=1$, $t'=-0.3$ below) and onsite repulsion $U$. Matsubara frequencies are stored in a uniform box \texttt{FreqBox($\beta$, $n_{i\omega}$, $n_{i\nu}$)} with bosonic indices $m\in[-n_{i\omega}, n_{i\omega}]$ ($\omega_m = 2m\pi/\beta$) and fermionic indices $j\in[-n_{i\nu}, n_{i\nu}-1]$ ($\nu_j = (2j+1)\pi/\beta$).
+
+In SU(2) spin-diagonalized channels $r \in \{D, M, S, T\}$, the density and magnetic vertices are $D = F_{\uparrow\uparrow} + F_{\uparrow\downarrow}$ and $M = F_{\uparrow\uparrow} - F_{\uparrow\downarrow}$, with singlet and triplet channels $S = (D - 3M)/2$ and $T = (D + M)/2$. With the outgoing particle--particle fermionic frequency labeling the second spin, internal exchange reverses the triplet sign so that the bubble prefactors multiplying $GG/\beta$ are $+1$ ($D, M$), $-1/2$ ($S$), and $+1/2$ ($T$). We verify this sign independently via an unsplit opposite-spin ladder test (\texttt{test\_newton.py}, error $<10^{-13}$) and via the bilinear CT-INT identity at $\Omega=0$ (relative error $9.9\times 10^{-4}$ versus $0.372$ with the opposite sign).
+
+Using the full local impurity vertex $f_r$ and local bubble $\pi_r$ as reference, and denoting by $\widetilde{I}_r$ the crossed sum of the nonlocal reducible corrections $\widetilde{\Phi}_{r'}$ from all other channels, Eq.~(5) of Lihm \textit{et al.}~\cite{Lihm2026} takes the implicit matrix form at each transfer $(\mathbf{q}, \omega)$:
+\begin{align}
+  A_r &= (1 + f_r \pi_r)\widetilde{I}_r, \qquad
+  K_r = f_r(\Pi_r - \pi_r) + A_r \Pi_r, \label{eq:fd_bse_K}\\
+  (1 - K_r) F_r &= f_r + A_r, \qquad
+  \widetilde{\Phi}_r = F_r - f_r - \widetilde{I}_r, \label{eq:fd_bse_F}
+\end{align}
+where matrix indices combine fermionic frequency $\nu$ and orthonormal square-lattice form factors $f_l(\mathbf{k})$ ($N_{\mathrm{ff}} \in \{1, 5, 9\}$, spanning onsite, nearest-neighbor, and next-nearest-neighbor bond shells).
+
+\subsection{Exact $D_4$-Symmetrized Spatial Crossing-Image Compression}
+
+In a conventional symmetry-reduced TU solver exploiting $D_4$ irreducible Brillouin zone (IBZ) orbits and bosonic conjugation $\omega \ge 0$, each channel of $\widetilde{\Phi}_r$ has $N_{\mathrm{IBZ}} \times N_{\mathrm{ff}}^2$ spatial entries per frequency triple $(\omega, \nu, \nu')$. At $N_k=16$ ($N_{\mathrm{IBZ}}=45$), this gives $1,125$ spatial entries for $N_{\mathrm{ff}}=5$ and $3,645$ for $N_{\mathrm{ff}}=9$. Storing $m\sim 100\text{--}160$ FP64 Krylov vectors for GMRES quickly exceeds $80\;\mathrm{GiB}$ HBM3 capacity on a single H100, forcing either CPU offloading or precision loss.
+
+The key observation in \texttt{compact.py} (\texttt{CompactTU}) is that the nonlinear map depends on $\widetilde{\Phi}_r$ \emph{only} through the crossed combinations $\widetilde{I}_r = \mathcal{P}_r[\widetilde{\Phi}]$. At each fixed frequency triple, every TU crossing maps a finite set of real-space bond coefficients to the target transfer mesh via a low-rank spatial operator $B_c A_c$. Averaging the synthesis columns of $B_c$ under simultaneous $D_4$ rotations and reflections of momenta and form factors and stacking across all four crossing types yields a matrix whose $W$-weighted SVD (with $W$ the IBZ orbit-multiplicity metric, truncating only exact nullspace roundoff below $10^{-12}\sigma_{\max}$) produces an orthonormal basis $Q$ satisfying $\widetilde{I} = Qy$ to machine precision ($<10^{-11}$ verified at initialization; $4.5\times 10^{-15}$ on $16\times 16, N_{\mathrm{ff}}=5$).
+
+\begin{table}[t]
+  \centering
+  \caption{Exact spatial crossing-image compression on a $16\times 16$ square lattice ($N_{\mathrm{IBZ}}=45$, strict \texttt{complex128}). Krylov storage is shown for $m=160$ GMRES vectors ($162$ vectors including residual/workspace).}
+  \label{tab:compression}
+  \begin{tabular}{@{}rrrrrrr@{}}
+    \toprule
+    Box ($n_{i\omega}/n_{i\nu}$) & $N_{\mathrm{ff}}$ & IBZ Spatial Dim & Compact Rank & Compression & Vector (MB) & GMRES-160 (GiB) \\
+    \midrule
+    8/16  & 1 &    45 &  1 & $45.0\times$ &  0.59 &  0.09 \\
+    8/16  & 5 & 1,125 & 18 & $62.5\times$ & 10.62 &  1.60 \\
+    8/16  & 9 & 3,645 & 74 & $49.3\times$ & 43.65 &  6.59 \\
+    12/20 & 5 & 1,125 & 18 & $62.5\times$ & 23.96 &  3.62 \\
+    12/20 & 9 & 3,645 & 74 & $49.3\times$ & 98.51 & 14.86 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:compression} quantifies the resulting memory reduction. Because negative bosonic transfers are reconstructed by complex conjugation and frequency reversal, the Newton operator is $\mathbb{R}$-linear rather than $\mathbb{C}$-linear; GMRES therefore uses the real inner product $\mathrm{Re}\langle u, v\rangle$ implemented in a single batched FP64 CUDA matrix-vector dispatch (\texttt{\_cuda\_real\_gmres} in \texttt{jfnk.py}) with explicit VRAM budget enforcement (silent FP32 downgrade and CPU offloading are disabled).
+
+\subsection{Analytic-Tangent Coupled Vertex, Dyson, and Number Equations}
+
+Differentiating Eqs.~\eqref{eq:fd_bse_K}--\eqref{eq:fd_bse_F} at fixed local reference yields the exact analytic BSE tangent:
+\begin{equation}
+  \delta F_r = (1 + F_r \Pi_r)\,\delta \widetilde{I}_r\,(1 + \Pi_r F_r) + F_r \,\delta \Pi_r\, F_r, \qquad
+  \delta \widetilde{\Phi}_r = \delta F_r - \delta \widetilde{I}_r.
+\end{equation}
+In \texttt{CoupledTU} (\texttt{coupled.py}), we augment the compact vertex coordinates $y$ with the positive-frequency IBZ self-energy $\delta\Sigma(\mathbf{k}, i\nu_j)$ and chemical-potential shift $\delta\mu$, computing $\delta\Pi_r$ analytically via the product rule with $\delta G = G^2(\delta\Sigma - \delta\mu)$. The raw self-energy enters the Dyson equation via native-channel SDE contractions (with local impurity SDE subtraction to supply the finite-box tail), while Lihm \textit{et al.}'s Eq.~(8) local replacement,
+\begin{equation}
+  \Sigma_8(\mathbf{k}, i\nu) = \Sigma_{\mathrm{raw}}(\mathbf{k}, i\nu) - \langle \Sigma_{\mathrm{raw}}(\mathbf{k}, i\nu)\rangle_{\mathbf{k}} + \Sigma_{\mathrm{imp}}(i\nu),
+\end{equation}
+is evaluated as a postprocessing diagnostic. Every accepted solution is independently re-certified via full-zone FFT crossings, a fresh implicit BSE in $\widetilde{\Phi}$ coordinates, independent SDE and density evaluations, and a full-vertex pairing eigenvalue check $\lambda_d = m / (1+m)$ where $m$ is the leading $B_{1g}$ even-frequency eigenvalue of $F_d \Pi_d$.
+
+\section{Software Architecture and Verification Suite}
+
+\texttt{gpu-fd-parquet} is packaged as a standard Python 3.10+ module (\texttt{pyproject.toml}) requiring only \texttt{numpy>=2.0} at runtime, with optional extras for PyTorch CUDA/CPU (\texttt{.[torch]}), HDF5 CT-INT/w2dynamics ingestion (\texttt{.[data]}), and plotting (\texttt{.[plots]}). It includes an embedded exact-diagonalization (ED) impurity solver (\texttt{ed\_lehmann.py}, \texttt{impurity.py}) supporting 1--2 bath sites, a checksum-verified reader for Lihm \textit{et al.}'s CT-INT checkpoint (\texttt{lihm\_ctint.py}), a split-grid S29 asymptotic-leg driver (\texttt{sc\_reference.py}), and a replay/verification harness (\texttt{benchmarks/check.py}, \texttt{benchmarks/replay.py}).
+
+An automated 18-test suite verifies: (i) noninteracting Lindhard susceptibility ($2.0\times 10^{-16}$ error); (ii) exact Hubbard atom and Anderson impurity limits; (iii) continuation directly across a local 2PI vertex divergence ($\mathrm{cond}(\chi_D) = 3.3\times 10^9$, Eq.~(5) residual $2.7\times 10^{-11}$); (iv) full-zone parity of \texttt{CompactTU} and \texttt{CoupledTU} for $N_{\mathrm{ff}}\in\{1,5,9\}$ to $<10^{-9}$; (v) analytic vs.\ finite-difference Jacobians ($\sim 10^{-10}$); and (vi) separable and interacting $d$-wave pairing kernels ($3.4\times 10^{-17}$ full-vertex error).
+
+\section{Numerical Benchmarks and Physics Findings}
+
+All GPU benchmarks were executed in strict \texttt{complex128} on NVIDIA H100 (80\,GB HBM3) and B200 (192\,GB HBM3e) GPUs via Modal (\texttt{torch 2.16.0+cu132}, \texttt{numpy 2.5.5}) with hopping units $t=1$, $t'=-0.3$ and total density $n = n_\uparrow + n_\downarrow$.
+
+\subsection{Form-Factor Convergence ($N_{\mathrm{ff}}=1 \to 5 \to 9$) on $16\times 16$}
+
+Table~\ref{tab:nff_conv} presents coupled vertex--Dyson--number solves at $U=4.5$, $\beta=5$, $n=0.96$ (box `8/16`, 2-bath ED, impurity preparation $9.16\;\mathrm{s}$) across all three form-factor shells on a single H100. All three endpoints satisfy full-BZ Matsubara causality, static response positivity, $C_4$ symmetry ($\le 1.2\times 10^{-16}$), and full-vertex pairing consistency ($|\mathrm{Im}\,\lambda_d| \le 2\times 10^{-11}$, $|\lambda_d - m/(1+m)| = 1.1\times 10^{-16}$).
+
+\begin{table}[t]
+  \centering
+  \caption{Form-factor convergence for coupled $16\times 16$ fd-pD$\Gamma$A ($U=4.5$, $t'=-0.3$, $\beta=5$, $n=0.96$, box `8/16`, 2-bath ED) on 1$\times$ H100 80GB.}
+  \label{tab:nff_conv}
+  \begin{tabular}{@{}rrrrrrrrr@{}}
+    \toprule
+    $N_{\mathrm{ff}}$ & Solve (s) & Peak GiB & Rel.\ $\Phi$ & $\chi_M(\pi,\pi)$ & $\chi_d$ & $\lambda_d$ & $\mathrm{Im}\,\Sigma_{\mathrm{AN/N}}$ (Eq.~8) & $\sum\chi_{\sigma\sigma}$ \\
+    \midrule
+    1 &  4.04 &  0.38 & $1.64\times 10^{-12}$ & 3.8318 & ---    & ---     & $-0.6592 / -0.5040$ & 0.26739 \\
+    5 & 13.98 & 11.19 & $1.31\times 10^{-9}$  & 4.2758 & 0.4482 & 0.34219 & $-0.6599 / -0.5231$ & 0.26348 \\
+    9 & 54.37 & 36.37 & $1.85\times 10^{-9}$  & 3.8076 & 0.4512 & 0.25388 & $-0.5572 / -0.5096$ & 0.26160 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A striking physical result emerges when extending from nearest-neighbor ($N_{\mathrm{ff}}=5$) to next-nearest-neighbor ($N_{\mathrm{ff}}=9$) form factors at $t'=-0.3$:
+\begin{itemize}
+  \item $\chi_M(\pi,\pi)$ behaves non-monotonically ($3.83 \to 4.28 \to 3.81$, a $-11.0\%$ reduction from $N_{\mathrm{ff}}=5\to 9$).
+  \item The leading $B_{1g}$ pairing eigenvalue $\lambda_d$ drops by $25.8\%$ ($0.3422 \to 0.2539$) even though the static $d$-wave susceptibility $\chi_d$ shifts by only $+0.67\%$ ($0.4482 \to 0.4512$).
+  \item The antinodal--nodal self-energy splitting $|\mathrm{Im}\,\Sigma(\pi,0) - \mathrm{Im}\,\Sigma(\pi/2,\pi/2)|$ decreases from $0.155$ ($N_{\mathrm{ff}}=1$) and $0.137$ ($N_{\mathrm{ff}}=5$) to $0.048$ ($N_{\mathrm{ff}}=9$), while the Pauli sum rule $\sum\chi_{\sigma\sigma}$ improves monotonically toward the exact value $n_\sigma(1-n_\sigma)=0.2496$ ($0.2674 \to 0.2635 \to 0.2616$) and the worst-case Matsubara causality margin deepens ($\max\mathrm{Im}\,\Sigma_{\mathrm{eq8}} = -0.160 \to -0.189 \to -0.243$).
+\end{itemize}
+These shifts demonstrate that for finite $t'$, omitting the next-nearest-neighbor TU shell ($N_{\mathrm{ff}}=5$) systematically overestimates both magnetic and $d$-wave pairing tendencies as well as nodal--antinodal differentiation.
+
+\subsection{Matched-Grid GPU vs.\ CPU Speedup}
+
+Table~\ref{tab:speedup} compares wall-clock solve times (not core-time) on a matched coupled $8\times 8$, `4/8`, $N_{\mathrm{ff}}=5$ problem ($U=4.5$, $\beta=5$, $n=0.96$) across CUDA (1$\times$ H100), PyTorch CPU (8 vCPU), and NumPy (8 vCPU) within the same container. Even on this small $8\times 8$ mesh ($0.44\;\mathrm{GiB}$, which under-saturates an H100), CUDA achieves a $7.20\times$ wall-clock speedup over PyTorch CPU and $24.26\times$ over NumPy while reproducing both $\lambda_d$ and $\chi_M(\pi,\pi)$ to eight significant figures.
+
+\paragraph{Unmeasured Comparison Estimate for MPI CPU Clusters.}
+We have not implemented or benchmarked a distributed-memory MPI CPU version of \texttt{gpu-fd-parquet}; the following comparison is a qualitative architectural estimate rather than a measured result. On a single $16\times 16$ ($N_{\mathrm{ff}}=5\text{--}9$) solve, the channel BSE inversions are embarrassingly parallel across the $N_{\mathrm{IBZ}}(2n_{i\omega}+1)\sim 765\text{--}1{,}125$ independent $(\mathbf{q},\omega)$ blocks, so a full dual-socket HPC CPU node (64--128 physical cores, $\sim 400\text{--}600\;\mathrm{GB/s}$ DDR5 bandwidth) would be expected to improve substantially over our 8-vCPU host and land within roughly $1.5\times\text{--}3\times$ of a single H100 ($3.35\;\mathrm{TB/s}$ HBM3) in wall-clock time. Across multiple MPI nodes on InfiniBand, however, strong scaling of a single nonlinear solve is expected to plateau around 4--8 nodes (roughly on par with to $\sim 2\times$ faster than a single H100 in wall-clock time), because every GMRES matrix--vector product ($400\text{--}700$ per solve) requires global all-to-all vertex redistribution for the parquet channel crossings ($ph \leftrightarrow \overline{ph} \leftrightarrow pp$). Conversely, a multi-node MPI CPU cluster retains clear practical advantages in aggregate memory capacity---supporting $N_{\mathrm{ff}}\ge 9$ at larger frequency boxes (`12/20`, `20/32`) that exceed single-GPU $80\;\mathrm{GiB}$ VRAM---and in embarrassingly parallel phase-diagram sweeps across independent $(U,\beta,n)$ points.
+
+\begin{table}[t]
+  \centering
+  \caption{Matched-grid coupled $8\times 8$, `4/8`, $N_{\mathrm{ff}}=5$ solve ($U=4.5$, $\beta=5$, $n=0.96$) across backends.}
+  \label{tab:speedup}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Backend & Solve (s) & Speedup & Evals / Iters & Rel.\ $\Phi$ & $\lambda_d$ & $\chi_M(\pi,\pi)$ \\
+    \midrule
+    \texttt{cuda} (1$\times$ H100) &  2.45 &  1.00$\times$ & 463 / 13 & $4.60\times 10^{-9}$ & 0.42664728 & 5.21058114 \\
+    \texttt{torch-cpu} (8 vCPU)    & 17.64 &  7.20$\times$ & 462 / 13 & $5.75\times 10^{-9}$ & 0.42664728 & 5.21058114 \\
+    \texttt{numpy} (8 vCPU)        & 59.50 & 24.26$\times$ & 467 / 13 & $4.46\times 10^{-9}$ & 0.42664728 & 5.21058114 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Temperature, Interaction, and Density Scans ($N_{\mathrm{ff}}=5$)}
+
+Figure~\ref{fig:temp} and Table~\ref{tab:scans} summarize coupled $16\times 16$, $N_{\mathrm{ff}}=5$ parameter sweeps archived in \texttt{benchmarks/results/}. At $U=4.5$, $n=0.96$, cooling from $\beta=5$ to $\beta=10$ increases $\lambda_d$ by $42.0\%$ ($0.3359 \to 0.4770$ at `12/20`), $\chi_d$ by $46.1\%$, and $\chi_M(\pi,\pi)$ by $134.9\%$ ($4.248 \to 9.977$). Increasing the frequency box from `8/16` to `12/20` shifts $\lambda_d$ by $-1.85\%$ at $\beta=5$ and $-7.4\%$ at $\beta=10$, whereas $\chi_M(\pi,\pi)$ drops by $24.8\%$ at $\beta=10$ and the 2-bath ED fit error increases from $0.062$ to $0.107$. At $U=5.6$, $\beta=10$, $n=0.84$, the static magnetic peak shifts to an incommensurate momentum $(6,8)$ with $\lambda_d = 0.0569$ (`12/20`).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\textwidth]{../docs/temperature.png}
+  \caption{Temperature and frequency-cutoff dependence of $\lambda_d$, $\chi_d$, and $\chi_M(\pi,\pi)$ at $U=4.5$, $t'=-0.3$, $n=0.96$ ($16\times 16$, coupled $N_{\mathrm{ff}}=5$, 2-bath ED).}
+  \label{fig:temp}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Selected converged coupled $16\times 16$, $N_{\mathrm{ff}}=5$ endpoints ($t'=-0.3$, 2-bath ED). Full 23-point archive in \texttt{benchmarks/results/}.}
+  \label{tab:scans}
+  \begin{tabular}{@{}rrrrrrrr@{}}
+    \toprule
+    $\beta$ & $n$ & $U$ & Box & $\lambda_d$ & $\chi_d$ & $\chi_M(\pi,\pi)$ & Rel.\ $\Phi$ \\
+    \midrule
+     5 & 0.96 & 3.0 &  8/16 & 0.12012 & 0.57347 &  1.35997 & $1.09\times 10^{-11}$ \\
+     5 & 0.96 & 4.0 &  8/16 & 0.23608 & 0.48705 &  2.48867 & $6.67\times 10^{-11}$ \\
+     5 & 0.96 & 4.5 &  8/16 & 0.34219 & 0.44818 &  4.27583 & $1.32\times 10^{-9}$ \\
+     5 & 0.96 & 4.5 & 12/20 & 0.33586 & 0.44983 &  4.24750 & $3.55\times 10^{-10}$ \\
+     5 & 0.96 & 4.8 & 12/20 & 0.43259 & 0.43505 &  6.57041 & $3.49\times 10^{-9}$ \\
+    10 & 0.96 & 4.0 & 12/20 & 0.36902 & 0.72138 &  4.52817 & $6.18\times 10^{-13}$ \\
+    10 & 0.96 & 4.5 &  8/16 & 0.51508 & 0.65916 & 13.26791 & $6.55\times 10^{-12}$ \\
+    10 & 0.96 & 4.5 & 12/20 & 0.47702 & 0.65706 &  9.97664 & $1.87\times 10^{-10}$ \\
+    10 & 0.84 & 5.6 & 12/20 & 0.05691 & 0.32525 &  1.10890 & $<10^{-9}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Audit of the Published $U=5.6$ Benchmark and Exact Causality Bound}
+
+We also audited Lihm \textit{et al.}'s~\cite{Lihm2026} doped Hubbard benchmark ($U=5.6$, $\beta=5$, $n\approx 0.96$) using the authors' pinned CT-INT impurity checkpoint (\texttt{Wu\_point\_U5.6.h5}), split $48\times 48$ fermionic and $15\times 15$ transfer grids, $N_{\mathrm{ff}}=1$, and S29 asymptotic legs in the coupled SDE (\texttt{sc\_reference.py}). Two important limitations emerge:
+
+\begin{enumerate}
+  \item \textbf{Exact Moment--Causality Bound on Fig.~4(b):} For any causal self-energy with nonnegative spectral weight $\rho_{\mathbf{k}}(E)\ge 0$ obeying the exact Hubbard moment $\int \rho_{\mathbf{k}}(E)\,dE = U^2 n_\sigma(1-n_\sigma)$, the first two positive Matsubara points satisfy
+  \begin{equation}
+    \Delta\Sigma_{\mathbf{k}} \equiv \mathrm{Im}\,\Sigma_{\mathbf{k}}(i\pi T) - \mathrm{Im}\,\Sigma_{\mathbf{k}}(3i\pi T)
+    \le \frac{U^2 n_\sigma(1-n_\sigma)}{\pi T}\,\frac{2-\sqrt{3}}{4},
+  \end{equation}
+  giving $0.83451t$ at $n_\sigma=0.48$ (and $\le 0.83586t$ for any occupation). Automated inspection of the digitized Fig.~4(b) map (\texttt{validate\_lihm.py}) identifies $68$ unsaturated momentum cells near $(\pi,\pi)$ exceeding $0.83586t$ by more than $0.1t$, indicating incompatibility between spectral positivity and the exact local moment in the published map.
+  \item \textbf{Positive $\mathrm{Im}\,\Sigma_{\Gamma}(i\pi T)$ in Uniform-Box S29 Solves:} Across all four uniform interior boxes (`13/14`, `12/20`, `20/32`, `32/48`), our coupled S29 solutions achieve algebraic convergence ($\mathrm{rel}\,\Phi < 3.6\times 10^{-8}$, $\Delta\Sigma < 6\times 10^{-9}t$) and match all six Table S2 Eq.~(8) observables within $4.28\%$ at `32/48`, yet every box exhibits a positive imaginary self-energy at $\Gamma=(0,0)$ ($\mathrm{Im}\,\Sigma_{\Gamma,\mathrm{raw}} \in [+0.019, +0.066]t$, increasing to $[+0.321, +0.371]t$ after Eq.~(8)). Because our interior vertex uses a uniform box rather than Lihm \textit{et al.}'s separate $K_1/K_2/K_3$ asymptotic supports, separating uniform-box truncation from intrinsic $s$-wave fd-pD$\Gamma$A acausality remains an open diagnostic target.
+\end{enumerate}
+
+\section{Limitations and Open Convergence Boundaries}
+
+At $\beta=5$, $U=5.6$, $n=0.96$, the coupled $N_{\mathrm{ff}}=5$ continuation stalls near $\lambda \approx 0.65\text{--}0.70$ (warm $U$-scans reach $U=4.8$ and stop at $U=5.0$): in a fixed-propagator `8/16` run, GMRES attained a relative linear residual of $2.03\times 10^{-3}$ while the Newton step norm grew to $6.53\times 10^4$, suggesting proximity to a real Jacobian singularity (either a magnetic ladder pole or a saddle-node fold). At $\beta=10$, $U=5.6$, coupled $N_{\mathrm{ff}}=5$ converges at $n=0.84$ and $0.86$ and stalls at $n=0.88$. All unconverged points are strictly excluded from reported tables. Future work will couple \texttt{gpu-fd-parquet} with CT-QMC impurity solvers (\texttt{w2dynamics}~\cite{Wallerberger2019w2dynamics} / TRIQS CT-INT) at low $T$, replace uniform boxes with asymptotic or sparse-IR frequency representations, and map the Jacobian spectrum across the $U\approx 5$ boundary.
+
+\section*{Acknowledgments}
+
+We thank \href{https://modal.com}{Modal} (\texttt{modal.com}) for GPU compute sponsorship providing the NVIDIA H100 and B200 resources used for all benchmarks in this work.
+
+\section*{AI Assistance Disclosure}
+
+Portions of software architecture, code implementation, numerical verification, literature synthesis, and manuscript drafting were assisted by large language models, specifically \textbf{GPT 6.3 Astra} and \textbf{Gemini 4 Neon}. All physical equations, numerical checks, benchmark executions, and scientific claims were independently verified against automated unit tests and archived raw outputs by the author, who takes full responsibility for the content of this work.
+
+\section*{Code and Data Availability}
+
+The \texttt{gpu-fd-parquet} source code, verification suite, replay scripts, and all archived JSON benchmark results are released under the MIT + NO CLAUDE License (MITNC-1.0, \texttt{LicenseRef-MITNC-1.0}) in the project repository.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}

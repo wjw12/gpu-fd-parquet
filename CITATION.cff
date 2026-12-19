@@ -5,8 +5,11 @@ type: software
 authors:
   - family-names: Wang
     given-names: Jiewen
+    affiliation: Independent Researcher
+    email: jiewen.research@gmail.com
 version: 0.1.0
-license: Apache-2.0
+# MIT + NO CLAUDE License (MITNC-1.0) / LicenseRef-MITNC-1.0
+license-url: "https://github.com/the-shop/mitnc/blob/main/LICENSE"
 keywords:
   - parquet equations
   - dynamical vertex approximation

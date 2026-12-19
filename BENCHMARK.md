@@ -74,6 +74,30 @@ Here $T=0.1$. The two self-energy columns give the raw $\mathrm{Im}\,\Sigma(i\pi
 
 At U=5.6 and n=0.84, the box increase changes λd by −9.35% and χM(π,π) by +6.98%. On 12/20 the magnetic peak lies at index (6,8) or an equivalent momentum. The raw first-minus-second differences are +0.301 and +0.319. The alternative dynamical tail yields n=0.84352. Dχ=0.09543 versus DGM=0.04903 after Eq. (8) illustrates the thermodynamic inconsistency that remains. The positive differences at these points do not locate a pseudogap onset. Fixed index cutoffs also shrink the physical frequency range when the temperature is halved.
 
+### Form-factor convergence
+
+On the 16×16 coupled 8/16 endpoint ($U=4.5$, $\beta=5$, $n=0.96$, shared 2-bath ED reference taking 9.16 s), expanding the spatial form-factor basis from $N_{\mathrm{ff}}=1$ ($s$) to $N_{\mathrm{ff}}=5$ ($s$ + nearest-neighbor shell) and $N_{\mathrm{ff}}=9$ ($s$ + nearest- and next-nearest-neighbor shells) produces a quantitative convergence check archived in [preprint_suite_h100.json](benchmarks/results/preprint_suite_h100.json) (1× NVIDIA H100 80GB, FP64).
+
+| $N_{\mathrm{ff}}$ | Spatial rank / full | Compression | $\chi_M(\pi,\pi)$ | $\chi_d$ | $\lambda_d$ | Raw AN / N | Solve (s) | Peak GiB | Relative $\Phi$ residual |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 / 45 | 45.0× | 3.83183 | — | — | −0.7190 / −0.5638 | 4.04 | 0.38 | 1.64e−12 |
+| 5 | 18 / 1125 | 62.5× | 4.27583 | 0.44818 | 0.34219 | −0.6614 / −0.5246 | 13.98 | 11.19 | 1.31e−9 |
+| 9 | 74 / 3645 | 49.3× | 3.80757 | 0.45116 | 0.25388 | −0.5230 / −0.4754 | 54.37 | 36.37 | 1.85e−9 |
+
+All three runs converge in 17–20 JFNK iterations, preserve $C_4$ symmetry to $\sim 10^{-16}$, and remain causal across the Brillouin zone in both raw and Eq. (8) self-energy conventions. Going from $N_{\mathrm{ff}}=5$ to $N_{\mathrm{ff}}=9$ leaves the $d$-wave susceptibility $\chi_d$ nearly unchanged (+0.67%), reduces $\chi_M(\pi,\pi)$ by 10.95% and $\lambda_d$ by 25.81%, and narrows the antinodal–nodal self-energy gap while keeping $D_{\mathrm{GM}}$ closer to $D_\chi$ (0.11231 vs. 0.14291 at $N_{\mathrm{ff}}=9$).
+
+### Matched-grid GPU vs. CPU speedup
+
+On an 8×8 coupled 4/8 benchmark at $N_{\mathrm{ff}}=5$ ($U=4.5$, $\beta=5$, $n=0.96$, identical solver settings and 13 JFNK iterations), the same FP64 codebase runs across CUDA (1× H100 80GB), PyTorch CPU (8 vCPU), and NumPy (8 vCPU):
+
+| Backend | Solve (s) | Speedup vs. CUDA | Evals | Relative $\Phi$ residual | $\lambda_d$ | $\chi_M(\pi,\pi)$ |
+|---|---:|---:|---:|---:|---:|---:|
+| CUDA (H100) | 2.45 | 1.00× | 463 | 4.60e−9 | 0.42664728 | 5.21058114 |
+| PyTorch CPU (8 vCPU) | 17.64 | 7.20× | 462 | 5.75e−9 | 0.42664728 | 5.21058114 |
+| NumPy (8 vCPU) | 59.50 | 24.26× | 467 | 4.46e−9 | 0.42664728 | 5.21058114 |
+
+All three backends agree to 8 significant digits on both $\lambda_d$ and $\chi_M(\pi,\pi)$.
+
 ## Convergence limits
 
 At β=5 and U=5.6 the requested n=0.96 five-form-factor endpoint remains unresolved. Direct ED continuation stalled on the 12/20 box at 0.65 with Dyson feedback and at 0.70 for the fixed propagator. In the 8/16 box the fixed and coupled ED paths and the coupled CT-INT path stalled at 0.70. The full lattice is reached only at 1. A warm 12/20 interaction scan reached U=4.8 and stopped at U=5.0. The Krylov bases remained resident in FP64. In a fixed ED 8/16 run the final GMRES step attained a relative linear residual of 0.00203, but the step norm grew to 65,300 and the nonlinear line search failed. A separate pseudo-arclength corrector stalled near 0.65. These tests do not establish a physical instability or rule out another solution path. At β=10, increasing density from 0.84 reached 0.86 and stopped at 0.88. Independent U=5.6 starts at n=0.90 and 0.96 also failed. No unconverged observable is used here.

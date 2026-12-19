@@ -23,14 +23,13 @@ def follow(engine, z, lam, z_old, lam_old, gmres, log, max_steps=50, watchdog=Fa
     count = 0
     for k in range(max_steps):
         start = time.perf_counter()
-        if watchdog:
-            import signal
-
-            signal.alarm(235)
+        deadline = start + 235.0 if watchdog else None
         predicted = base + ds * direction
         u = predicted
         last = np.inf
         for it in range(7):
+            if deadline is not None and time.perf_counter() > deadline:
+                raise TimeoutError("Slow pseudo-arclength step")
             t = float(u[-1].real) / scale
             if t <= 0 or abs(t - lam) > 0.18:
                 break
@@ -64,8 +63,6 @@ def follow(engine, z, lam, z_old, lam_old, gmres, log, max_steps=50, watchdog=Fa
             u = u + step
             if watchdog and (time.perf_counter() - start) > 200:
                 raise TimeoutError("Slow pseudo-arclength step")
-        if watchdog:
-            signal.alarm(0)
         if not 0 < t or abs(t - lam) > 0.18 or not err < 2.0e-5:
             ds *= 0.5
             if log:

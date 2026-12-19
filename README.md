@@ -17,7 +17,9 @@ At $U/t=4.5$, $t'/t=-0.3$, $T/t=0.2$, $n=0.96$ and two bath levels, the joint ve
 
 The cutoff change moves the leading d-wave eigenvalue by 1.85%. Both calculations use the same truncation in space. This comparison does not bound bath or form-factor errors.
 
-At the same interaction and density, cooling to $T/t=0.1$ raises $\lambda_d$ to 0.47702 at 12/20. The size of the magnetic response is more sensitive to the cutoff.
+At the same interaction and density, extending the form-factor basis from $N_{\mathrm{ff}}=1 \to 5 \to 9$ on a single H100 (box `8/16`, coupled) takes 4.04 s (0.38 GiB), 13.98 s (11.19 GiB) and 54.37 s (36.37 GiB) with spatial compression ratios of 45.0×, 62.5× and 49.3×. Adding the next-nearest-neighbor shell ($N_{\mathrm{ff}}=5 \to 9$) at $t'=-0.3$ shifts $\lambda_d$ from 0.34219 to 0.25388 (−25.8%) and $\chi_M(\pi,\pi)$ from 4.2758 to 3.8076 (−11.0%) while improving the Pauli sum rule monotonically.
+
+At $N_{\mathrm{ff}}=5$, cooling to $T/t=0.1$ raises $\lambda_d$ to 0.47702 at 12/20. The size of the magnetic response is more sensitive to the cutoff.
 
 ![How pairing and magnetism change with temperature at two frequency cutoffs](docs/temperature.png)
 
@@ -71,4 +73,4 @@ Use [CITATION.cff](CITATION.cff) for the software. Cite [Lihm, Kiese, Lee and Ku
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+MIT + NO CLAUDE License (MITNC-1.0) (`LicenseRef-MITNC-1.0`). See [LICENSE](LICENSE).

@@ -7,7 +7,7 @@ name = "gpu-fd-parquet"
 version = "0.1.0"
 description = "Finite-difference parquet solver for the normal-state square-lattice Hubbard model"
 readme = "README.md"
-license = "Apache-2.0"
+license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 keywords = ["parquet", "Hubbard", "many-body", "DGA", "GPU"]

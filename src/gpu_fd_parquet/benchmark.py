@@ -242,13 +242,16 @@ def run_point(a, box, ek, bk, dmft, ref, nf, warm=None):
     result = measure(sol, verts, raw, a, imp)
     if a.coupled:
         result.update(density_solver=n, density_error=abs(n - a.n_target))
+    spatial_full_dim = int(sol.n_q_state * nf**2)
     result.update(
         converged=True,
         iterations=res.iterations,
         n_evals=res.n_evals,
         residual_norm=res.residual_norm,
         rel_residual_norm=rel,
-        spatial_rank=engine.rank,
+        spatial_rank=int(engine.rank),
+        spatial_full_dim=spatial_full_dim,
+        spatial_compression=float(spatial_full_dim / engine.rank),
         outer_history=iterations,
         wall_s=time.perf_counter() - start,
     )
@@ -338,8 +341,13 @@ def main():
     parser.add_argument("--skip-nff5", action="store_true")
     parser.add_argument("--only-nff5", action="store_true")
     parser.add_argument(
+        "--nff-list",
+        type=lambda s: tuple(map(int, s.split(","))),
+        help="Explicit form-factor counts to run in order, e.g. 1,5,9",
+    )
+    parser.add_argument(
         "--watchdog",
-        help="Use POSIX alarms and check average evaluation time",
+        help="Check monotonic wall-clock deadlines and average evaluation time",
         action="store_true",
     )
     parser.add_argument(
@@ -457,20 +465,24 @@ def run(a, warm=None):
     if bk.is_cuda:
         bk.xp.cuda.reset_peak_memory_stats()
     _log(f"Running {vars(a)} on {bk.device}")
-    if a.watchdog:
-        import signal
-
-        signal.alarm(175)
     k = np.cos(2 * np.pi * np.arange(a.nk) / a.nk)
     ek = -2 * a.t * (k[:, None] + k[None, :]) - 4 * a.tp * k[:, None] * k[None, :]
     box = FreqBox(a.beta, a.niw, a.niv)
     dmft, ref = setup(a, box, ek, bk)
+    ref_elapsed = time.perf_counter() - start
     _log(
         f"[reference] mu={dmft['mu']:.6g} n_imp={dmft['n_imp']:.6g} "
-        f"docc={dmft['docc']:.6g} elapsed={time.perf_counter() - start:.2f}s"
+        f"docc={dmft['docc']:.6g} elapsed={ref_elapsed:.2f}s"
     )
-    if a.watchdog:
-        signal.alarm(0)
+    if a.watchdog and ref_elapsed > 175.0:
+        raise TimeoutError(f"Reference preparation exceeded 175s ({ref_elapsed:.1f}s)")
+    nff_stages = (
+        list(a.nff_list)
+        if getattr(a, "nff_list", None)
+        else ([1] if a.skip_nff5 else [5] if a.only_nff5 else [1, 5])
+    )
+    if any(nf not in (1, 5, 9) for nf in nff_stages):
+        raise ValueError(f"Form-factor counts must be in {{1, 5, 9}}, got {nff_stages}")
     report = dict(
         model={k: v for k, v in vars(a).items() if k != "output"},
         dmft={k: v for k, v in dmft.items() if k != "imp"},
@@ -490,7 +502,7 @@ def run(a, warm=None):
         report["published_table_s2"] = LIHM2026_TABLE_S2
     out = Path(a.output)
     out.parent.mkdir(exist_ok=True, parents=True)
-    for nf in [1] if a.skip_nff5 else [5] if a.only_nff5 else [1, 5]:
+    for nf in nff_stages:
         report[f"fd_pdga_nff{nf}"] = run_point(a, box, ek, bk, dmft, ref, nf, warm)
         if bk.is_cuda:
             report["peak_allocated_GiB"] = bk.xp.cuda.max_memory_allocated() / 2**30

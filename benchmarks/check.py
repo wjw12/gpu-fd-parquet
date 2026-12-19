@@ -11,6 +11,8 @@ ROOT = Path(__file__).parent / "results"
 
 
 def inspect(data):
+    if "form_factor_convergence" in data:
+        return inspect(data["form_factor_convergence"])
     if not data.get("triplet_bubble", "").startswith("+GG/"):
         raise ValueError("Unknown triplet convention")
     if "model" not in data:
@@ -45,11 +47,14 @@ def inspect(data):
             raise ValueError("Inconsistent application of reproduction thresholds")
         return [("S29", numerical, "paper pass" if score else "paper fail")]
     m = data["model"]
+    expected_nffs = m.get("nff_list") or (
+        [1] if m.get("skip_nff5") else [5] if m.get("only_nff5") else [1, 5]
+    )
     rows = []
-    for nf in [1, 5]:
+    for nf in [1, 5, 9]:
         d = data.get(f"fd_pdga_nff{nf}")
         if d is None:
-            if (nf == 5 and not m["skip_nff5"]) or (nf == 1 and not m["only_nff5"]):
+            if nf in expected_nffs:
                 raise ValueError(f"Incomplete checkpoint: missing Nff={nf}")
             continue
         h = d["outer_history"][-1]
@@ -69,7 +74,7 @@ def inspect(data):
             or not abs(d["density_solver"] - m["n_target"]) < 1e-6
         ):
             raise ValueError("Failed joint residual")
-        if nf == 5 and not (
+        if nf > 1 and not (
             math.isfinite(d["lambda_d"])
             and abs(d["lambda_d_imag"]) < 1e-4
             and d["lambda_d_from_F_err"] < 1e-4
@@ -81,7 +86,7 @@ def inspect(data):
         if positive != d["positive_static_response"] or causal != d["causal_matsubara"]:
             raise ValueError("Inconsistent classification")
         note = (
-            f"lambda_d={d['lambda_d']:.7f}" if nf == 5 and causal and positive else ""
+            f"lambda_d={d['lambda_d']:.7f}" if nf > 1 and causal and positive else ""
         )
         rows.append((f"ff={nf}", positive and causal, note))
     if not rows:

@@ -253,13 +253,12 @@ class CompactTU:
             else:
                 previous = y, 0.0, lam
             start = time.perf_counter()
+            deadline = start + 235.0 if watchdog else None
             n0 = n_eval
             tol = rel_tol if lam == 1.0 else max(rel_tol, 2e-4)
-            if watchdog:
-                import signal
-
-                signal.alarm(235)
             for it in range(max_iter + 1):
+                if deadline is not None and time.perf_counter() > deadline:
+                    raise TimeoutError(f"Step deadline exceeded at lambda={lam:g}")
                 r, phi, factors = self.evaluate(y, lam, True)
                 n_eval += 1
                 norm = bk.norm(r)
@@ -310,6 +309,8 @@ class CompactTU:
                 ):
                     raise TimeoutError("Over 1 s/eval")
                 for back in range(13):
+                    if deadline is not None and time.perf_counter() > deadline:
+                        raise TimeoutError(f"Step deadline exceeded at lambda={lam:g}")
                     trial = y + step * (0.5**back)
                     test = self.evaluate(trial, lam)[0]
                     n_eval += 1
@@ -320,8 +321,6 @@ class CompactTU:
                     raise RuntimeError(
                         f"No decreasing Newton step at lambda={lam}, rel_I={rel}"
                     )
-            if watchdog:
-                signal.alarm(0)
             state = self.vertex_state(y, lam)
             if log:
                 # Static magnetic response at the AF wave vector on this branch.
