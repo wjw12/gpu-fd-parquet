@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpu-fd-parquet"
+version = "0.1.0"
+description = "Finite-difference parquet solver for the normal-state square-lattice Hubbard model"
+readme = "README.md"
+requires-python = ">=3.10"
+keywords = ["parquet", "Hubbard", "many-body", "DGA", "GPU"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = ["numpy>=2.0,<3"]
+
+[project.optional-dependencies]
+torch = ["torch>=2.4"]
+data = ["h5py>=3.10"]
+test = ["pytest>=8", "h5py>=3.10"]
+plots = ["matplotlib>=3.8"]
+
+[project.scripts]
+gpu-fd-parquet = "gpu_fd_parquet.benchmark:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gpu_fd_parquet = ["lihm_fig4.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

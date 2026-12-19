@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+*.h5
+*.hdf5
+dist/
+build/
+*.py[cod]
+result.json
+stage?_results_*.json

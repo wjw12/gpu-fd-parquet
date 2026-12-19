@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite this software and the method paper listed in the README."
+title: "gpu-fd-parquet: finite-difference parquet for the square-lattice Hubbard model"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Jiewen
+version: 0.1.0
+keywords:
+  - parquet equations
+  - dynamical vertex approximation
+  - Hubbard model
+  - superconductivity
+  - GPU
