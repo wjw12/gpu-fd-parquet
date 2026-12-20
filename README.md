@@ -1,8 +1,8 @@
 # gpu-fd-parquet
 
-A single-GPU Python solver for **finite-difference parquet dynamical vertex approximation** (fd-pD$\Gamma$A) on the doped square-lattice Hubbard model. By compressing the crossed vertices exchanged between scattering channels into an exact symmetry-reduced subspace, it extends self-consistent Newton--Krylov parquet calculations up to third-neighbor form factors ($N_{\mathrm{ff}}=13$) on one GPU.
+A single-GPU Python solver for **finite-difference parquet dynamical vertex approximation** (fd-pDΓA) on the doped square-lattice Hubbard model. By compressing the crossed vertices exchanged between scattering channels into an exact symmetry-reduced subspace, it extends self-consistent Newton--Krylov parquet calculations up to third-neighbor form factors ($N_{\mathrm{ff}}=13$) on one GPU.
 
-Paper: **[Nonlocal corrections to $d$-wave pairing in finite-difference parquet D$\Gamma$A](paper/main.pdf)** ([LaTeX source](paper/main.tex)).
+Paper: **[Nonlocal corrections to $d$-wave pairing in finite-difference parquet DΓA](paper/main.pdf)** ([LaTeX source](paper/main.tex)).
 
 ## Overview
 
@@ -29,7 +29,7 @@ Enlarging the frequency box at $N_{\mathrm{ff}}=5$ from `8/16` (H100) to `12/20`
 
 ## Physics results
 
-Extending fd-pD$\Gamma$A through third-neighbor bonds isolates how nonlocal scattering vertices affect $d$-wave pairing (full analysis in [paper/main.pdf](paper/main.pdf)):
+Extending fd-pDΓA through third-neighbor bonds isolates how nonlocal scattering vertices affect $d$-wave pairing (full analysis in [paper/main.pdf](paper/main.pdf)):
 
 - **Diagonal bonds suppress pairing near half filling without changing gap symmetry.** At $n=0.96$, $U/t=4.5$, $T/t=0.2$ ($16\times16$), adding diagonal bonds ($N_{\mathrm{ff}}=5 \to 9$) lowers $\lambda_d$ by 26% ($0.342 \to 0.254$) even though both bases contain the same single $B_{1g}$ harmonic, $\cos k_x - \cos k_y$. Adding third-neighbor bonds ($N_{\mathrm{ff}}=13$) changes $\lambda_d$ by at most 2.2% across the $n=0.96$ scan.
 - **Magnetic origin and propagator compensation.** Decomposing the singlet pairing kernel shows the magnetic channel accounts for 75% of the drop ($\lambda_d^M$: $0.4059 \to 0.3399$), while the pair bubble $\chi_d^0$ grows by 10% and partially cancels it. As a result, the static pair susceptibility $\chi_d$ changes by less than 1% ($0.448 \to 0.451$) despite the 26% drop in $\lambda_d$.
