@@ -37,7 +37,7 @@ def command(row, device, out):
     for name in ("u", "t", "tp", "beta", "n_target", "n_bath", "tol", "ramp_power"):
         cmd += ["--" + name.replace("_", "-"), str(m[name])]
     cmd += ["--lambdas", join(m["lambdas"])]
-    for flag in ("ctint", "coupled", "arc", "warm"):
+    for flag in ("ctint", "coupled", "arc", "warm", "diagnostics"):
         if m.get(flag):
             cmd.append("--" + flag)
     if m.get("warm"):
@@ -53,6 +53,8 @@ def command(row, device, out):
                     join(scan[: scan.index(m[param]) + 1]),
                 ]
                 break
+    if m.get("nff_list"):
+        return cmd + ["--nff-list", join(m["nff_list"])]
     return cmd + ["--only-nff5" if "fd_pdga_nff5" in row else "--skip-nff5"]
 
 

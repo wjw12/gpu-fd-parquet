@@ -141,6 +141,10 @@ def measure(sol, verts, raw, a, imp):
         f"Static response positive={result['positive_static_response']} "
         f"Matsubara causality={result['causal_matsubara']}"
     )
+    if getattr(a, "diagnostics", False):
+        from .physics import analyze
+
+        result["diagnostics"] = analyze(sol, verts, a.u, result)
     return result
 
 
@@ -301,6 +305,10 @@ def main():
         "--niv", help="Number of positive fermionic frequencies", type=int, default=16
     )
     parser.add_argument("--n-bath", type=int, choices=[1, 2], default=2)
+    parser.add_argument(
+        "--diagnostics", action="store_true",
+        help="Save the finite-box magnetic leg, SDE split and B1g pairing kernels",
+    )
     parser.add_argument(
         "--coupled",
         help="Solve vertex, raw Dyson and number equations together",

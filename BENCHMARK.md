@@ -120,6 +120,34 @@ With a one-level ED bath at $U=4.5$, $\beta=5$, $n=0.96$, $\lambda_d$ is 0.3274,
 
 Rerun the GPU points with `modal run benchmarks/modal_runs.py`. Use `--only k16-f13` for a subset. Each log line starts with the point name and has a timestamp, and GMRES reports progress every 20 products.
 
+### Pairing and magnetic vertex diagnostics
+
+At $n=0.96$, $T=0.2$ and $t'=-0.3$, the five- and nine-form-factor solutions share a single spatial $B_{1g}$ harmonic. In that subspace the onsite vertex projects out. The two particle–hole crossings give magnetic and density matrices $V_M,V_D$ in the irreducible singlet vertex. The reducible singlet term has no independent weight in this vertex. For each solution, we contract each matrix times the singlet bubble with the normalized left and right eigenvectors of the full kernel. The magnetic share is the change in this projected term divided by the change in the eigenvalue.
+
+| Lattice | $U$ | Box | $\lambda_d$ (5 → 9) | Magnetic share | $\lambda(V_5\Pi_9)$ | $\lambda(V_9\Pi_5)$ |
+|---|---:|---:|---:|---:|---:|---:|
+| 16×16 | 4.5 | 8/16 | 0.3422 → 0.2539 | 74.7% | 0.3963 | 0.2192 |
+| 16×16 | 4.5 | 12/20 | 0.3359 → 0.2499 | 74.3% | 0.3880 | 0.2163 |
+| 16×16 | 4.0 | 8/16 | 0.2361 → 0.2054 | 81.8% | 0.2542 | 0.1907 |
+| 8×8 | 4.5 | 4/8 | 0.4266 → 0.2787 | 83.0% | 0.5265 | 0.2261 |
+
+The last two columns recombine converged interactions and bubbles and diagonalize the resulting matrices. They are diagnostic calculations. Only the matched pairs satisfy the joint self-consistency equations. The 13-form-factor basis has a second spatial harmonic and is excluded from these swaps.
+
+The pairing table in the [manuscript](paper/main.pdf) gives the terms of the self-consistent eigenvalue and the static susceptibility. The mixed kernels above test the direction of each change. Their eigenvalue shifts need not add. In the first row, replacing $V_M$ alone lowers the eigenvalue by 0.111–0.129 across the four choices of $V_D$ and $\Pi$. Replacing $V_D$ alone lowers it by 0.011–0.014.
+
+The [magnetic vertex figure](paper/figures/magnetic_vertex.pdf) compares the 9- and 13-form-factor estimates at $\mathbf q=(\pi,\pi)$, $\omega=0$, $\nu=\pi T$. The path follows $\Gamma\to(\pi,0)\to(\pi/2,\pi/2)\to\Gamma$ with the horizontal axis proportional to distance in momentum space. The map shows the signed difference (13 minus 9). The plotting script evaluates the Fourier series on a fine grid and checks the original 16×16 values to within $10^{-12}$. The node and antinode coincide for the first two bases. The diagonal and third-neighbor harmonics contribute $2c_5$ and $-4c_9$ to the difference, with zero-based indices into the real part of `hedin_coeff`. For 13 form factors the contributions are 0.02814 and 0.04406.
+
+The archived native Schwinger–Dyson terms provide a separate check. In the first row, the nodal minus antinodal imaginary self-energy changes from 0.13683 to 0.04757. Its magnetic term changes from 0.13387 to 0.10303, its density term from −0.00449 to −0.02402, its singlet term from −0.01066 to −0.05372 and its impurity vertex contribution from 0.01812 to 0.02228. The local self-energy subtraction cancels in this difference. Unlike the gap kernel, the self-energy includes the reducible singlet vertex directly.
+
+Run the checks and regenerate the magnetic vertex figure from the four archived JSON files without a GPU.
+
+```sh
+uv run python benchmarks/check.py --strict benchmarks/results/physics-*.json
+uv run --extra plots python paper/diagnostics.py
+```
+
+The original scalar summaries lack the vertex tensors needed for these projections. For new calculations, add `--diagnostics` to the benchmark command. The [B200 runner](benchmarks/modal_physics.py) streams each completed basis to disk. The [8×8 control](benchmarks/results/physics-k8-u4.5-b5-n0.96-w4-v8.json) combines three NumPy replays. Use `benchmarks/replay.py` with the desired JSON file to inspect its solver command.
+
 ### Matched-grid GPU vs. CPU speedup
 
 On an 8×8 coupled 4/8 benchmark at $N_{\mathrm{ff}}=5$ ($U=4.5$, $\beta=5$, $n=0.96$, identical solver settings and 13 JFNK iterations), the same FP64 codebase runs across CUDA (1× H100 80GB), PyTorch CPU (8 vCPU), and NumPy (8 vCPU):
